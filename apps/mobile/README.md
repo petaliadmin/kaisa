@@ -4,6 +4,18 @@ Lot 1 : app complète **avec données fictives**, sans back-end. Tous les écran
 
 ## Lancer l'app
 
+### Windows : en une commande
+
+```powershell
+git clone -b feat/app-mobile-lot-1 https://github.com/petaliadmin/kaisa $HOME\source\kaisa
+cd $HOME\source\kaisa
+powershell -ExecutionPolicy Bypass -File .\scripts\lancer-mobile.ps1
+```
+
+Le script vérifie Flutter, prépare `android/` et `web/`, lance les tests, puis démarre l'app sur un téléphone Android branché, sinon un émulateur, sinon Chrome. Options : `-Appareil chrome`, `-SansTests`.
+
+### À la main
+
 Prérequis : Flutter **3.32 ou plus récent** (stable), un Android ou un émulateur.
 
 ```bash
