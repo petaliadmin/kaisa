@@ -1,0 +1,73 @@
+# Kaïsa — serveur API (staging / production)
+# À copier dans /opt/kaisa/compose.prod.yml sur le serveur, avec un fichier .env.prod (droits 600).
+# Postgres est un service managé (sauvegardes + restauration à un instant donné) : il n'est pas dans ce fichier.
+# API_IMAGE est fourni par le workflow deploy.yml (ghcr.io/<org>/kaisa/api:<sha>).
+
+name: kaisa
+
+x-app: &app
+  image: ${API_IMAGE:?API_IMAGE manquant}
+  env_file: .env.prod
+  environment:
+    NODE_ENV: production
+    REDIS_URL: redis://redis:6379
+  depends_on:
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [api]
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    command: ["node", "dist/main.js"]
+    ports: ["127.0.0.1:3000:3000"]
+    deploy:
+      resources:
+        limits: { memory: 768m }
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.js"]
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  migrate:
+    <<: *app
+    command: ["node", "dist/migrate.js"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${MIGRATOR_DATABASE_URL:?MIGRATOR_DATABASE_URL manquant}
+    restart: "no"
+    profiles: ["tools"]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  redisdata:
