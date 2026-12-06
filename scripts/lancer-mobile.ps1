@@ -82,22 +82,31 @@ function Get-AndroidDevice([bool]$EmulateurSeulement) {
   } catch { return $null }
 }
 
+# « flutter emulators » n'a pas de sortie JSON : on lit les lignes
+# « id • nom • fabricant • android » et on garde le premier identifiant.
+function Get-EmulatorId {
+  $Sortie = flutter emulators 2>$null | Out-String
+  foreach ($Ligne in ($Sortie -split "`r?`n")) {
+    if ($Ligne -match '^\s*([A-Za-z0-9_.\-]+)\s.*\bandroid\s*$') { return $Matches[1] }
+  }
+  return $null
+}
+
 if ($Appareil -eq "") {
   $Android = Get-AndroidDevice $Emulateur.IsPresent
   if ($Android) {
     $Appareil = $Android.id
     Write-Host "Android trouvé : $($Android.name)"
   } else {
-    $Emu = $null
-    try { $Emu = @(flutter emulators --machine 2>$null | Out-String | ConvertFrom-Json) | Select-Object -First 1 } catch { }
-    if (-not $Emu) {
+    $EmuId = Get-EmulatorId
+    if (-not $EmuId) {
       Write-Host "Aucun émulateur Android : création de « kaisa_pixel »…"
       flutter emulators --create --name kaisa_pixel
-      try { $Emu = @(flutter emulators --machine 2>$null | Out-String | ConvertFrom-Json) | Select-Object -First 1 } catch { }
+      $EmuId = Get-EmulatorId
     }
-    if ($Emu) {
-      Write-Host "Démarrage de l'émulateur $($Emu.name)… (30 à 120 s au premier lancement)"
-      flutter emulators --launch $Emu.id
+    if ($EmuId) {
+      Write-Host "Démarrage de l'émulateur $EmuId… (30 à 120 s au premier lancement)"
+      flutter emulators --launch $EmuId
       for ($i = 0; $i -lt 36 -and $Appareil -eq ""; $i++) {
         Start-Sleep -Seconds 5
         $Pret = Get-AndroidDevice $true
