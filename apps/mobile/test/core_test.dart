@@ -69,15 +69,15 @@ void main() {
   });
 
   group('Dates', () {
-    final now = DateTime(2026, 12, 6, 15, 0); // samedi
+    final now = DateTime(2026, 12, 6, 15, 0); // dimanche
     test("aujourd'hui, hier, puis jour nommé", () {
       expect(formatDayLabel(DateTime(2026, 12, 6, 9), now), "Aujourd'hui");
       expect(formatDayLabel(DateTime(2026, 12, 5, 9), now), 'Hier');
-      expect(formatDayLabel(DateTime(2026, 12, 4, 9), now), 'Jeudi 4 déc.');
+      expect(formatDayLabel(DateTime(2026, 12, 4, 9), now), 'Vendredi 4 déc.');
     });
 
     test('date longue', () {
-      expect(formatLongDateTime(DateTime(2026, 12, 6, 14, 12)), 'Samedi 6 déc. 2026 à 14:12');
+      expect(formatLongDateTime(DateTime(2026, 12, 6, 14, 12)), 'Dimanche 6 déc. 2026 à 14:12');
     });
   });
 }
