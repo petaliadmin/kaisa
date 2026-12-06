@@ -9,11 +9,13 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\lancer-mobile.ps1
+  powershell -ExecutionPolicy Bypass -File .\scripts\lancer-mobile.ps1 -Emulateur
   powershell -ExecutionPolicy Bypass -File .\scripts\lancer-mobile.ps1 -Appareil chrome
   powershell -ExecutionPolicy Bypass -File .\scripts\lancer-mobile.ps1 -SansTests
 #>
 param(
   [string]$Appareil = "",
+  [switch]$Emulateur,
   [switch]$SansTests
 )
 
@@ -71,31 +73,43 @@ if (-not $SansTests) {
 }
 
 Etape "Choix de l'appareil"
-if ($Appareil -eq "") {
+function Get-AndroidDevice([bool]$EmulateurSeulement) {
   $Liste = flutter devices --machine 2>$null | Out-String
-  $Appareils = @()
-  try { $Appareils = @($Liste | ConvertFrom-Json) } catch { $Appareils = @() }
-  $Android = $Appareils | Where-Object { $_.targetPlatform -like "android*" } | Select-Object -First 1
+  try {
+    $Tous = @($Liste | ConvertFrom-Json) | Where-Object { $_.targetPlatform -like "android*" }
+    if ($EmulateurSeulement) { $Tous = $Tous | Where-Object { $_.id -like "emulator-*" } }
+    return $Tous | Select-Object -First 1
+  } catch { return $null }
+}
+
+if ($Appareil -eq "") {
+  $Android = Get-AndroidDevice $Emulateur.IsPresent
   if ($Android) {
     $Appareil = $Android.id
     Write-Host "Android trouvé : $($Android.name)"
   } else {
-    $Emulateurs = flutter emulators --machine 2>$null | Out-String
     $Emu = $null
-    try { $Emu = @($Emulateurs | ConvertFrom-Json) | Select-Object -First 1 } catch { }
+    try { $Emu = @(flutter emulators --machine 2>$null | Out-String | ConvertFrom-Json) | Select-Object -First 1 } catch { }
+    if (-not $Emu) {
+      Write-Host "Aucun émulateur Android : création de « kaisa_pixel »…"
+      flutter emulators --create --name kaisa_pixel
+      try { $Emu = @(flutter emulators --machine 2>$null | Out-String | ConvertFrom-Json) | Select-Object -First 1 } catch { }
+    }
     if ($Emu) {
-      Write-Host "Démarrage de l'émulateur $($Emu.name)… (30 à 90 s)"
+      Write-Host "Démarrage de l'émulateur $($Emu.name)… (30 à 120 s au premier lancement)"
       flutter emulators --launch $Emu.id
-      for ($i = 0; $i -lt 30 -and $Appareil -eq ""; $i++) {
+      for ($i = 0; $i -lt 36 -and $Appareil -eq ""; $i++) {
         Start-Sleep -Seconds 5
-        $Liste = flutter devices --machine 2>$null | Out-String
-        try {
-          $Pret = @($Liste | ConvertFrom-Json) | Where-Object { $_.targetPlatform -like "android*" } | Select-Object -First 1
-          if ($Pret) { $Appareil = $Pret.id }
-        } catch { }
+        $Pret = Get-AndroidDevice $true
+        if ($Pret) { $Appareil = $Pret.id }
       }
     }
     if ($Appareil -eq "") {
+      if ($Emulateur) {
+        Erreur ("Impossible de démarrer un émulateur.`n" +
+                "Ouvrez Android Studio > Device Manager > Create Virtual Device (Pixel, image Android récente),`n" +
+                "démarrez-le, puis relancez ce script. Diagnostic : flutter doctor")
+      }
       Write-Host "Aucun Android disponible : lancement dans Chrome (aperçu)." -ForegroundColor Yellow
       $Appareil = "chrome"
     }
